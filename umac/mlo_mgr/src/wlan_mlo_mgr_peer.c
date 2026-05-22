@@ -666,6 +666,26 @@ void wlan_mlo_link_peer_assoc_set(struct wlan_objmgr_peer *peer, bool is_sent)
 
 qdf_export_symbol(wlan_mlo_link_peer_assoc_set);
 
+void wlan_mlo_all_link_peer_assoc_set(struct wlan_mlo_peer_context *ml_peer,
+				      bool is_sent)
+{
+	struct wlan_mlo_link_peer_entry *peer_entry;
+	uint16_t i;
+
+	if (!ml_peer)
+		return;
+
+	mlo_peer_lock_acquire(ml_peer);
+	for (i = 0; i < MAX_MLO_LINK_PEERS; i++) {
+		peer_entry = &ml_peer->peer_list[i];
+		if (peer_entry->link_peer)
+			peer_entry->peer_assoc_sent = is_sent;
+	}
+	mlo_peer_lock_release(ml_peer);
+}
+
+qdf_export_symbol(wlan_mlo_all_link_peer_assoc_set);
+
 void wlan_mlo_peer_get_del_hw_bitmap(struct wlan_objmgr_peer *peer,
 				     uint32_t *hw_link_id_bitmap)
 {
@@ -692,7 +712,7 @@ void wlan_mlo_peer_get_del_hw_bitmap(struct wlan_objmgr_peer *peer,
 
 			continue;
 		}
-		if (!peer_entry->peer_assoc_sent)
+		if (!peer_entry->link_peer || !peer_entry->peer_assoc_sent)
 			*hw_link_id_bitmap |= 1 << peer_entry->hw_link_id;
 	}
 	mlo_peer_lock_release(ml_peer);

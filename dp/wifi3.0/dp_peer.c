@@ -3197,6 +3197,11 @@ dp_rx_mlo_peer_map_handler(struct dp_soc *soc, uint16_t peer_id,
 
 		__dp_peer_event_notify(soc, CDP_PEER_EVENT_MAP, peer->peer_id,
 				       peer->vdev->vdev_id, peer->mac_addr.raw);
+#ifdef WLAN_FEATURE_11BE_MLO
+		if (soc->cdp_soc.ol_ops->mlo_peer_map_event_notify)
+			soc->cdp_soc.ol_ops->mlo_peer_map_event_notify(
+					soc->ctrl_psoc, peer_mac_addr);
+#endif
 	}
 
 	if (!primary_soc)
