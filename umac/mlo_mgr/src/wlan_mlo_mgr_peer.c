@@ -495,19 +495,29 @@ wlan_mlo_peer_get_primary_link_vdev(struct wlan_mlo_peer_context *ml_peer)
 			continue;
 
 		if (peer_entry->is_primary) {
+			if (wlan_objmgr_peer_try_get_ref(link_peer,
+						WLAN_MLO_MGR_ID) !=
+					QDF_STATUS_SUCCESS) {
+				mlo_peer_lock_release(ml_peer);
+				mlo_err("taking link_peer ref failed");
+				return NULL;
+			}
 			link_vdev = wlan_peer_get_vdev(link_peer);
 			if (!link_vdev) {
 				mlo_peer_lock_release(ml_peer);
+				wlan_objmgr_peer_release_ref(link_peer, WLAN_MLO_MGR_ID);
 				mlo_err("link vdev not found");
 				return NULL;
 			}
 			if (wlan_objmgr_vdev_try_get_ref(link_vdev, WLAN_MLO_MGR_ID) !=
 					QDF_STATUS_SUCCESS) {
 				mlo_peer_lock_release(ml_peer);
+				wlan_objmgr_peer_release_ref(link_peer, WLAN_MLO_MGR_ID);
 				mlo_err("taking ref failed");
 				return NULL;
 			}
 			mlo_peer_lock_release(ml_peer);
+			wlan_objmgr_peer_release_ref(link_peer, WLAN_MLO_MGR_ID);
 			return link_vdev;
 		}
 	}
