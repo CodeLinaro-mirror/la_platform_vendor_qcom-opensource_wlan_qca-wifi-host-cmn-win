@@ -902,22 +902,35 @@ void wlan_mlo_partner_peer_disconnect_notify(struct wlan_objmgr_peer *src_peer)
 	if (!ml_peer)
 		return;
 
+	/*
+	 * Take a ref on ml_peer immediately. A concurrent
+	 * wlan_mlo_link_peer_delete() on another CPU can drop the last
+	 * ref between this point and the mlo_peer_lock_acquire() below,
+	 * causing a use-after-free on the spinlock itself.
+	 */
+	wlan_mlo_peer_get_ref(ml_peer);
+
 	vdev = wlan_peer_get_vdev(src_peer);
-	if (!vdev)
+	if (!vdev) {
+		wlan_mlo_peer_release_ref(ml_peer);
 		return;
+	}
 
 	/* Do not change peer state to disconnect initiated for
 	 * link switch case, this can lead to not sending deauth frame
 	 * incase of actual disconnect and AP might drop the next connect
 	 * request as it might think STA is still in connected state.
 	 */
-	if (wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev))
+	if (wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev)) {
+		wlan_mlo_peer_release_ref(ml_peer);
 		return;
+	}
 
 	mlo_peer_lock_acquire(ml_peer);
 
 	if (ml_peer->mlpeer_state == ML_PEER_DISCONN_INITIATED) {
 		mlo_peer_lock_release(ml_peer);
+		wlan_mlo_peer_release_ref(ml_peer);
 		return;
 	}
 
@@ -936,6 +949,7 @@ void wlan_mlo_partner_peer_disconnect_notify(struct wlan_objmgr_peer *src_peer)
 
 	if (wlan_vdev_mlme_get_opmode(vdev) == QDF_STA_MODE) {
 		mlo_peer_lock_release(ml_peer);
+		wlan_mlo_peer_release_ref(ml_peer);
 		return;
 	}
 
@@ -967,6 +981,8 @@ void wlan_mlo_partner_peer_disconnect_notify(struct wlan_objmgr_peer *src_peer)
 		/* Prepare and queue message */
 		mlo_link_peer_disconnect_notify(ml_dev, link_peers[i]);
 	}
+
+	wlan_mlo_peer_release_ref(ml_peer);
 }
 
 qdf_export_symbol(wlan_mlo_partner_peer_disconnect_notify);
