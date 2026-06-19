@@ -2998,7 +2998,11 @@ static inline struct dp_peer *dp_peer_find_add_id(struct dp_soc *soc,
 	struct cdp_peer_info peer_info = { 0 };
 	enum dp_mod_id mod_id = DP_MOD_ID_CONFIG;
 
-	QDF_ASSERT(peer_id <= soc->max_peer_id);
+	if (peer_id >= soc->max_peer_id) {
+		dp_err("Peer_id %u is out-of-range, max_peer_id: %u", peer_id,
+		       soc->max_peer_id);
+		return NULL;
+	}
 	/* check if there's already a peer object with this MAC address */
 	DP_PEER_INFO_PARAMS_INIT(&peer_info, vdev_id, peer_mac_addr,
 				 false, peer_type);
@@ -3293,6 +3297,12 @@ dp_rx_peer_map_handler(struct dp_soc *soc, uint16_t peer_id,
 		soc, peer_id, hw_peer_id,
 		QDF_MAC_ADDR_REF(peer_mac_addr), vdev_id);
 	DP_STATS_INC(soc, t2h_msg_stats.peer_map, 1);
+
+	if (peer_id >= soc->max_peer_id) {
+		dp_err("Peer_id %u is out-of-range, max_peer_id: %u", peer_id,
+		       soc->max_peer_id);
+		return QDF_STATUS_E_INVAL;
+	}
 
 	/* Peer map event for WDS ast entry get the peer from
 	 * obj map
