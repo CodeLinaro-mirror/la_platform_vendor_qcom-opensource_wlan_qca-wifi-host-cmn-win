@@ -389,7 +389,7 @@ static QDF_STATUS htc_send_bundled_netbuf(HTC_TARGET *target,
 			       data_len,
 			       pEndpoint->Id, HTC_TX_PACKET_TAG_BUNDLED);
 	LOCK_HTC_TX(target);
-	HTC_PACKET_ENQUEUE(&pEndpoint->TxLookupQueue, pPacketTx);
+	HTC_TX_LOOKUP_ENQUEUE(&pEndpoint->TxLookupQueue, pPacketTx);
 	pEndpoint->ul_outstanding_cnt++;
 	UNLOCK_HTC_TX(target);
 #if DEBUG_BUNDLE
@@ -413,7 +413,7 @@ static QDF_STATUS htc_send_bundled_netbuf(HTC_TARGET *target,
 		INIT_HTC_PACKET_QUEUE(&requeue);
 		LOCK_HTC_TX(target);
 		pEndpoint->ul_outstanding_cnt--;
-		HTC_PACKET_REMOVE(&pEndpoint->TxLookupQueue, pPacketTx);
+		HTC_TX_LOOKUP_REMOVE(&pEndpoint->TxLookupQueue, pPacketTx);
 
 		if (pPacketTx->PktInfo.AsTx.Tag == HTC_TX_PACKET_TAG_BUNDLED) {
 			HTC_PACKET *temp_packet;
@@ -855,7 +855,7 @@ static QDF_STATUS htc_issue_packets(HTC_TARGET *target,
 			LOCK_HTC_TX(target);
 		}
 		/* store in look up queue to match completions */
-		HTC_PACKET_ENQUEUE(&pEndpoint->TxLookupQueue, pPacket);
+		HTC_TX_LOOKUP_ENQUEUE(&pEndpoint->TxLookupQueue, pPacket);
 		INC_HTC_EP_STAT(pEndpoint, TxIssued, 1);
 		pEndpoint->ul_outstanding_cnt++;
 		if (!pEndpoint->async_update) {
@@ -956,7 +956,7 @@ static QDF_STATUS htc_issue_packets(HTC_TARGET *target,
 			target->ce_send_cnt--;
 			pEndpoint->htc_send_cnt--;
 			pEndpoint->ul_outstanding_cnt--;
-			HTC_PACKET_REMOVE(&pEndpoint->TxLookupQueue, pPacket);
+			HTC_TX_LOOKUP_REMOVE(&pEndpoint->TxLookupQueue, pPacket);
 			htc_packet_set_magic_cookie(pPacket, 0);
 			/* put it back into the callers queue */
 			HTC_PACKET_ENQUEUE_TO_HEAD(pPktQueue, pPacket);
@@ -2492,7 +2492,7 @@ QDF_STATUS htc_send_data_pkt(HTC_HANDLE HTCHandle, HTC_PACKET *pPacket,
 
 		LOCK_HTC_TX(target);
 		/* store in look up queue to match completions */
-		HTC_PACKET_ENQUEUE(&pEndpoint->TxLookupQueue, pPacket);
+		HTC_TX_LOOKUP_ENQUEUE(&pEndpoint->TxLookupQueue, pPacket);
 		INC_HTC_EP_STAT(pEndpoint, TxIssued, 1);
 		pEndpoint->ul_outstanding_cnt++;
 		UNLOCK_HTC_TX(target);
@@ -2531,7 +2531,7 @@ QDF_STATUS htc_send_data_pkt(HTC_HANDLE HTCHandle, HTC_PACKET *pPacket,
 			LOCK_HTC_TX(target);
 			pEndpoint->ul_outstanding_cnt--;
 			/* remove this packet from the tx completion queue */
-			HTC_PACKET_REMOVE(&pEndpoint->TxLookupQueue, pPacket);
+			HTC_TX_LOOKUP_REMOVE(&pEndpoint->TxLookupQueue, pPacket);
 
 			/*
 			 * Don't bother reclaiming credits - HTC flow control
@@ -2591,36 +2591,32 @@ static HTC_PACKET *htc_lookup_tx_packet(HTC_TARGET *target,
 	HTC_PACKET *pFoundPacket = NULL;
 	HTC_PACKET_QUEUE lookupQueue;
 
-	INIT_HTC_PACKET_QUEUE(&lookupQueue);
-	LOCK_HTC_EP_TX_LOOKUP(pEndpoint);
+	INIT_HTC_TX_LOOKUP_QUEUE(&lookupQueue);
 
 	LOCK_HTC_TX(target);
 	/* mark that HIF has indicated the send complete for another packet */
 	pEndpoint->ul_outstanding_cnt--;
 
 	/* Dequeue first packet directly because of in-order completion */
-	pPacket = htc_packet_dequeue(&pEndpoint->TxLookupQueue);
+	pPacket = htc_tx_lookup_dequeue(&pEndpoint->TxLookupQueue);
 	if (qdf_unlikely(!pPacket)) {
 		UNLOCK_HTC_TX(target);
-		UNLOCK_HTC_EP_TX_LOOKUP(pEndpoint);
 		return NULL;
 	}
 	if (netbuf == (qdf_nbuf_t) GET_HTC_PACKET_NET_BUF_CONTEXT(pPacket)) {
 		UNLOCK_HTC_TX(target);
-		UNLOCK_HTC_EP_TX_LOOKUP(pEndpoint);
 		return pPacket;
 	}
-	HTC_PACKET_ENQUEUE(&lookupQueue, pPacket);
+	HTC_TX_LOOKUP_ENQUEUE(&lookupQueue, pPacket);
 
 	/*
 	 * Move TX lookup queue to temp queue because most of packets that are
 	 * not index 0 are not top 10 packets.
 	 */
-	HTC_PACKET_QUEUE_TRANSFER_TO_TAIL(&lookupQueue,
-					  &pEndpoint->TxLookupQueue);
+	HTC_TX_LOOKUP_QUEUE_TRANSFER_TO_TAIL(&lookupQueue,
+					     &pEndpoint->TxLookupQueue);
 
-	ITERATE_OVER_LIST_ALLOW_REMOVE(&lookupQueue.QueueHead, pPacket,
-				       HTC_PACKET, ListLink) {
+	HTC_TX_LOOKUP_QUEUE_ITERATE_ALLOW_REMOVE(&lookupQueue, pPacket) {
 
 		if (!pPacket) {
 			pFoundPacket = pPacket;
@@ -2630,18 +2626,17 @@ static HTC_PACKET *htc_lookup_tx_packet(HTC_TARGET *target,
 		if (netbuf ==
 		    (qdf_nbuf_t) GET_HTC_PACKET_NET_BUF_CONTEXT(pPacket)) {
 			/* found it */
-			HTC_PACKET_REMOVE(&lookupQueue, pPacket);
+			HTC_TX_LOOKUP_REMOVE(&lookupQueue, pPacket);
 			pFoundPacket = pPacket;
 			break;
 		}
 
 	}
-	ITERATE_END;
+	HTC_PACKET_QUEUE_ITERATE_END;
 
-	HTC_PACKET_QUEUE_TRANSFER_TO_HEAD(&pEndpoint->TxLookupQueue,
-					  &lookupQueue);
+	HTC_TX_LOOKUP_QUEUE_TRANSFER_TO_HEAD(&pEndpoint->TxLookupQueue,
+					     &lookupQueue);
 	UNLOCK_HTC_TX(target);
-	UNLOCK_HTC_EP_TX_LOOKUP(pEndpoint);
 
 	return pFoundPacket;
 }
@@ -2852,8 +2847,8 @@ void htc_flush_endpoint_txlookupQ(HTC_TARGET *target,
 		return;
 
 	LOCK_HTC_TX(target);
-	while (HTC_PACKET_QUEUE_DEPTH(&endpoint->TxLookupQueue)) {
-		packet = htc_packet_dequeue(&endpoint->TxLookupQueue);
+	while (HTC_TX_LOOKUP_QUEUE_DEPTH(&endpoint->TxLookupQueue)) {
+		packet = htc_tx_lookup_dequeue(&endpoint->TxLookupQueue);
 
 		if (packet) {
 			if (call_ep_callback == true) {

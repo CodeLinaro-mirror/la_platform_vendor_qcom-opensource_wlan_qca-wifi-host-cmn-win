@@ -880,7 +880,7 @@ static void reset_endpoint_states(HTC_TARGET *target)
 		pEndpoint->MaxTxQueueDepth = 0;
 		pEndpoint->Id = i;
 		INIT_HTC_PACKET_QUEUE(&pEndpoint->TxQueue);
-		INIT_HTC_PACKET_QUEUE(&pEndpoint->TxLookupQueue);
+		INIT_HTC_TX_LOOKUP_QUEUE(&pEndpoint->TxLookupQueue);
 		INIT_HTC_PACKET_QUEUE(&pEndpoint->RxBufferHoldQueue);
 		pEndpoint->target = target;
 		pEndpoint->TxCreditFlowEnabled = (bool)htc_credit_flow;
