@@ -1912,6 +1912,10 @@ void (*peer_send_wds_disconnect)(struct cdp_ctrl_objmgr_psoc *psoc,
 					   uint16_t peer_id, uint8_t vdev_id,
 					   uint8_t *peer_mac_addr);
 #endif
+#ifdef WLAN_FEATURE_11BE_MLO
+	QDF_STATUS (*mlo_peer_map_event_notify)(struct cdp_ctrl_objmgr_psoc *psoc,
+						uint8_t *mld_mac_addr);
+#endif
 };
 
 #ifdef DP_PEER_EXTENDED_API

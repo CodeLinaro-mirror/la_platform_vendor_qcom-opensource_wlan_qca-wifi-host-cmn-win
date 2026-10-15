@@ -308,6 +308,22 @@ void wlan_mlo_partner_peer_assoc_post(struct wlan_objmgr_peer *assoc_peer);
 void wlan_mlo_link_peer_assoc_set(struct wlan_objmgr_peer *peer, bool is_sent);
 
 /**
+ * wlan_mlo_all_link_peer_assoc_set() - Set peer_assoc_sent for all link peers
+ * @ml_peer: MLO peer context
+ * @is_sent: TRUE when FW has confirmed association on all chips via
+ *           HTT_T2H_MSG_TYPE_MLO_RX_PEER_MAP; FALSE on failure paths
+ *
+ * Sets peer_assoc_sent for every populated link entry in the MLO peer context.
+ * Called from the HTT MLO RX PEER MAP handler to record that FW has completed
+ * association across all links, enabling correct skip-bitmap construction on
+ * peer delete.
+ *
+ * Return: void
+ */
+void wlan_mlo_all_link_peer_assoc_set(struct wlan_mlo_peer_context *ml_peer,
+				      bool is_sent);
+
+/**
  * wlan_mlo_peer_get_del_hw_bitmap() - Gets peer del hw bitmap for link peer
  * @peer: Link peer
  * @hw_link_id_bitmap: WMI peer delete HW link bitmap
