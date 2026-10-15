@@ -495,29 +495,19 @@ wlan_mlo_peer_get_primary_link_vdev(struct wlan_mlo_peer_context *ml_peer)
 			continue;
 
 		if (peer_entry->is_primary) {
-			if (wlan_objmgr_peer_try_get_ref(link_peer,
-						WLAN_MLO_MGR_ID) !=
-					QDF_STATUS_SUCCESS) {
-				mlo_peer_lock_release(ml_peer);
-				mlo_err("taking link_peer ref failed");
-				return NULL;
-			}
 			link_vdev = wlan_peer_get_vdev(link_peer);
 			if (!link_vdev) {
 				mlo_peer_lock_release(ml_peer);
-				wlan_objmgr_peer_release_ref(link_peer, WLAN_MLO_MGR_ID);
 				mlo_err("link vdev not found");
 				return NULL;
 			}
 			if (wlan_objmgr_vdev_try_get_ref(link_vdev, WLAN_MLO_MGR_ID) !=
 					QDF_STATUS_SUCCESS) {
 				mlo_peer_lock_release(ml_peer);
-				wlan_objmgr_peer_release_ref(link_peer, WLAN_MLO_MGR_ID);
 				mlo_err("taking ref failed");
 				return NULL;
 			}
 			mlo_peer_lock_release(ml_peer);
-			wlan_objmgr_peer_release_ref(link_peer, WLAN_MLO_MGR_ID);
 			return link_vdev;
 		}
 	}
@@ -676,26 +666,6 @@ void wlan_mlo_link_peer_assoc_set(struct wlan_objmgr_peer *peer, bool is_sent)
 
 qdf_export_symbol(wlan_mlo_link_peer_assoc_set);
 
-void wlan_mlo_all_link_peer_assoc_set(struct wlan_mlo_peer_context *ml_peer,
-				      bool is_sent)
-{
-	struct wlan_mlo_link_peer_entry *peer_entry;
-	uint16_t i;
-
-	if (!ml_peer)
-		return;
-
-	mlo_peer_lock_acquire(ml_peer);
-	for (i = 0; i < MAX_MLO_LINK_PEERS; i++) {
-		peer_entry = &ml_peer->peer_list[i];
-		if (peer_entry->link_peer)
-			peer_entry->peer_assoc_sent = is_sent;
-	}
-	mlo_peer_lock_release(ml_peer);
-}
-
-qdf_export_symbol(wlan_mlo_all_link_peer_assoc_set);
-
 void wlan_mlo_peer_get_del_hw_bitmap(struct wlan_objmgr_peer *peer,
 				     uint32_t *hw_link_id_bitmap)
 {
@@ -722,7 +692,7 @@ void wlan_mlo_peer_get_del_hw_bitmap(struct wlan_objmgr_peer *peer,
 
 			continue;
 		}
-		if (!peer_entry->link_peer || !peer_entry->peer_assoc_sent)
+		if (!peer_entry->peer_assoc_sent)
 			*hw_link_id_bitmap |= 1 << peer_entry->hw_link_id;
 	}
 	mlo_peer_lock_release(ml_peer);
@@ -932,35 +902,22 @@ void wlan_mlo_partner_peer_disconnect_notify(struct wlan_objmgr_peer *src_peer)
 	if (!ml_peer)
 		return;
 
-	/*
-	 * Take a ref on ml_peer immediately. A concurrent
-	 * wlan_mlo_link_peer_delete() on another CPU can drop the last
-	 * ref between this point and the mlo_peer_lock_acquire() below,
-	 * causing a use-after-free on the spinlock itself.
-	 */
-	wlan_mlo_peer_get_ref(ml_peer);
-
 	vdev = wlan_peer_get_vdev(src_peer);
-	if (!vdev) {
-		wlan_mlo_peer_release_ref(ml_peer);
+	if (!vdev)
 		return;
-	}
 
 	/* Do not change peer state to disconnect initiated for
 	 * link switch case, this can lead to not sending deauth frame
 	 * incase of actual disconnect and AP might drop the next connect
 	 * request as it might think STA is still in connected state.
 	 */
-	if (wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev)) {
-		wlan_mlo_peer_release_ref(ml_peer);
+	if (wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev))
 		return;
-	}
 
 	mlo_peer_lock_acquire(ml_peer);
 
 	if (ml_peer->mlpeer_state == ML_PEER_DISCONN_INITIATED) {
 		mlo_peer_lock_release(ml_peer);
-		wlan_mlo_peer_release_ref(ml_peer);
 		return;
 	}
 
@@ -979,7 +936,6 @@ void wlan_mlo_partner_peer_disconnect_notify(struct wlan_objmgr_peer *src_peer)
 
 	if (wlan_vdev_mlme_get_opmode(vdev) == QDF_STA_MODE) {
 		mlo_peer_lock_release(ml_peer);
-		wlan_mlo_peer_release_ref(ml_peer);
 		return;
 	}
 
@@ -1011,8 +967,6 @@ void wlan_mlo_partner_peer_disconnect_notify(struct wlan_objmgr_peer *src_peer)
 		/* Prepare and queue message */
 		mlo_link_peer_disconnect_notify(ml_dev, link_peers[i]);
 	}
-
-	wlan_mlo_peer_release_ref(ml_peer);
 }
 
 qdf_export_symbol(wlan_mlo_partner_peer_disconnect_notify);
