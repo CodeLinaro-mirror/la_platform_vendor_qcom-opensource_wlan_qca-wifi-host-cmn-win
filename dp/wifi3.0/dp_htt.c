@@ -4448,12 +4448,6 @@ void dp_htt_t2h_msg_handler(void *context, HTC_PACKET *pkt)
 				"HTT_T2H_MSG_TYPE_PEER_MAP msg for peer id %d vdev id %d n",
 				peer_id, vdev_id);
 
-			if (peer_id >= dpsoc->max_peer_id) {
-				dp_err("Peer_id %u is out-of-range, max_peer_id: %u", peer_id,
-				       dpsoc->max_peer_id);
-				break;
-			}
-
 			/*
 			 * check if peer already exists for this peer_id, if so
 			 * this peer map event is in response for a wds peer add

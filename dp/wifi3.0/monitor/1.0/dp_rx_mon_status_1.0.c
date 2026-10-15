@@ -786,13 +786,6 @@ dp_rx_mon_status_srng_process(struct dp_soc *soc, struct dp_intr *int_ctx,
 				rx_desc->unmapped = 1;
 			}
 
-			if (qdf_unlikely(skb_tailroom(status_nbuf) <
-						RX_MON_STATUS_BUF_SIZE - status_nbuf->len)) {
-				dp_err_rl("status_nbuf tailroom insufficient, dropping");
-				qdf_nbuf_free(status_nbuf);
-				goto buf_replenish;
-			}
-
 			/* Put the status_nbuf to queue */
 			qdf_nbuf_queue_add(&mon_mac->rx_status_q, status_nbuf);
 			dp_rx_mon_status_ring_record_entry(soc, DP_MON_STATUS_BUF_ENQUEUE,
