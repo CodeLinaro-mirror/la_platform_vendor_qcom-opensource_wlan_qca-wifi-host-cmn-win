@@ -3140,6 +3140,12 @@ dp_rx_mlo_peer_map_handler(struct dp_soc *soc, uint16_t peer_id,
 		}
 	}
 
+	if (peer_id > soc->max_peer_id) {
+		dp_err("mlo_peer_map_event (soc:%pK): invalid peer_id %d > max_peer_id %d",
+		       soc, peer_id, soc->max_peer_id);
+		return QDF_STATUS_E_INVAL;
+	}
+
 	peer = dp_peer_find_add_id(soc, peer_mac_addr, ml_peer_id,
 				   hw_peer_id, vdev_id, CDP_MLD_PEER_TYPE);
 	if (peer) {
