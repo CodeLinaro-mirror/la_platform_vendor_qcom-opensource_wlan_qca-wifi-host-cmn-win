@@ -129,6 +129,12 @@ struct htc_rx_packet_info {
  */
 typedef struct _HTC_PACKET {
 	DL_LIST ListLink;
+	/*
+	 * TxLookupQueue ownership overlaps the HIF lifetime. Keep its link
+	 * independent from ListLink, which is reused by caller queues and HTC
+	 * packet free lists.
+	 */
+	DL_LIST TxLookupLink;
 	void *pPktContext;
 	uint8_t *pBufferStart;
 	/*
@@ -311,6 +317,47 @@ static inline HTC_PACKET *htc_packet_dequeue_tail(HTC_PACKET_QUEUE *queue)
 #define HTC_PACKET_QUEUE_ITERATE_RESET(pQ) ITERATE_RESET(&(pQ)->QueueHead)
 
 #define HTC_PACKET_QUEUE_ITERATE_END ITERATE_END
+
+/*
+ * The TX completion lookup queue has a lifetime independent of the caller and
+ * HTC staging queues. Dedicated link operations prevent either queue from
+ * overwriting the other queue's linkage.
+ */
+#define INIT_HTC_TX_LOOKUP_QUEUE(pQ) INIT_HTC_PACKET_QUEUE(pQ)
+
+#define HTC_TX_LOOKUP_ENQUEUE(pQ, p)					\
+	{ dl_list_insert_tail(&(pQ)->QueueHead, &(p)->TxLookupLink);	\
+	  (pQ)->Depth++; }
+
+#define HTC_TX_LOOKUP_REMOVE(pQ, p)		\
+	{						\
+		dl_list_remove(&(p)->TxLookupLink);	\
+		(pQ)->Depth--;				\
+	}
+
+static inline HTC_PACKET *
+htc_tx_lookup_dequeue(HTC_PACKET_QUEUE *queue)
+{
+	DL_LIST *item = dl_list_remove_item_from_head(&queue->QueueHead);
+
+	if (!item)
+		return NULL;
+
+	queue->Depth--;
+	return A_CONTAINING_STRUCT(item, HTC_PACKET, TxLookupLink);
+}
+
+#define HTC_TX_LOOKUP_QUEUE_DEPTH(pQ) HTC_PACKET_QUEUE_DEPTH(pQ)
+
+#define HTC_TX_LOOKUP_QUEUE_TRANSFER_TO_TAIL(pQDest, pQSrc)	\
+	HTC_PACKET_QUEUE_TRANSFER_TO_TAIL(pQDest, pQSrc)
+
+#define HTC_TX_LOOKUP_QUEUE_TRANSFER_TO_HEAD(pQDest, pQSrc)	\
+	HTC_PACKET_QUEUE_TRANSFER_TO_HEAD(pQDest, pQSrc)
+
+#define HTC_TX_LOOKUP_QUEUE_ITERATE_ALLOW_REMOVE(pQ, pPTemp)	\
+	ITERATE_OVER_LIST_ALLOW_REMOVE(&(pQ)->QueueHead,		\
+					       (pPTemp), HTC_PACKET, TxLookupLink)
 
 /**
  * htc_packet_set_magic_cookie() - set magic cookie in htc packet
